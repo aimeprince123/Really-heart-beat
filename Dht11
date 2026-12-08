@@ -1,82 +1,120 @@
 
-#include <DHT.h>
+#define BLYNK_TEMPLATE_ID ""
 
-#define DHTPIN 4
-#define DHTTYPE DHT11
+// Ultrasonic pins
+int echopin = 18;
+int triggerpin = 5;
 
+// LED pin
+int led = 23;
+
+// GSM SIM800L
 #define GSM_RX 16
 #define GSM_TX 17
 
-#define TEMP_LIMIT 32.0
+HardwareSerial gsm(2);
 
-DHT dht(DHTPIN, DHTTYPE);
-
-HardwareSerial GSM(2);
+long duration;
+float distance;
 
 bool callMade = false;
 
-void makeCall() {
-  Serial.println("TEMPERATURE HIGH!");
-  Serial.println("Calling emergency number...");
-
-  GSM.println("ATD+250780986245;");
-
-  delay(30000);
-
-  GSM.println("ATH");
-
-  Serial.println("Call ended.");
-}
-
 void setup() {
-  Serial.begin(115200);
 
-  dht.begin();
+  Serial.begin(9600);
 
-  GSM.begin(9600, SERIAL_8N1, GSM_RX, GSM_TX);
+  // Start GSM
+  gsm.begin(9600, SERIAL_8N1, GSM_RX, GSM_TX);
+
+  pinMode(led, OUTPUT);
+  pinMode(triggerpin, OUTPUT);
+  pinMode(echopin, INPUT);
+
+  digitalWrite(led, LOW);
+
+  Serial.println("SYSTEM STARTING...");
 
   delay(3000);
 
-  GSM.println("AT");
+  // Check GSM
+  gsm.println("AT");
   delay(1000);
 
-  GSM.println("AT+CSQ");
+  gsm.println("AT+CLIP=1");
   delay(1000);
 
-  Serial.println("TEMPERATURE GSM SYSTEM STARTED");
+  Serial.println("SYSTEM READY!");
 }
 
 void loop() {
 
-  float temperature = dht.readTemperature();
+  // Ultrasonic trigger
+  digitalWrite(triggerpin, LOW);
+  delayMicroseconds(2);
 
-  if (isnan(temperature)) {
-    Serial.println("DHT11 SENSOR ERROR!");
-    delay(2000);
+  digitalWrite(triggerpin, HIGH);
+  delayMicroseconds(10);
+
+  digitalWrite(triggerpin, LOW);
+
+  // Read echo
+  duration = pulseIn(echopin, HIGH, 30000);
+
+  if (duration == 0) {
+
+    Serial.println("No object detected");
+
+    digitalWrite(led, LOW);
+
+    delay(500);
     return;
   }
 
-  Serial.print("Temperature: ");
-  Serial.print(temperature);
-  Serial.println(" C");
+  // Calculate distance
+  distance = duration * 0.0343 / 2;
 
-  if (temperature >= TEMP_LIMIT && callMade == false) {
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.println(" cm");
 
-    makeCall();
+  // Object detected
+  if (distance <= 10) {
 
-    callMade = true;
+    digitalWrite(led, HIGH);
+
+    Serial.println("OBJECT DETECTED!");
+    Serial.println("LED ON");
+
+    // Make call only once
+    if (callMade == false) {
+
+      Serial.println("CALLING PHONE...");
+
+      gsm.println("ATD+250791733265;");
+
+      delay(20000);
+
+      // End call
+      gsm.println("ATH");
+
+      delay(1000);
+
+      Serial.println("CALL ENDED");
+
+      callMade = true;
+    }
   }
 
-  if (temperature < 31.0) {
+  // Object moves away
+  else if (distance > 15) {
+
+    digitalWrite(led, LOW);
+
+    Serial.println("OBJECT FAR AWAY");
+    Serial.println("LED OFF");
 
     callMade = false;
-
-    Serial.println("Temperature is normal.");
   }
 
-  while (GSM.available()) {
-    Serial.write(GSM.read());
-  }
-
-  delay(2000);
+  delay(500);
 }
