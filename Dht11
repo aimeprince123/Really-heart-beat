@@ -1,0 +1,82 @@
+
+#include <DHT.h>
+
+#define DHTPIN 4
+#define DHTTYPE DHT11
+
+#define GSM_RX 16
+#define GSM_TX 17
+
+#define TEMP_LIMIT 32.0
+
+DHT dht(DHTPIN, DHTTYPE);
+
+HardwareSerial GSM(2);
+
+bool callMade = false;
+
+void makeCall() {
+  Serial.println("TEMPERATURE HIGH!");
+  Serial.println("Calling emergency number...");
+
+  GSM.println("ATD+250780986245;");
+
+  delay(30000);
+
+  GSM.println("ATH");
+
+  Serial.println("Call ended.");
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  dht.begin();
+
+  GSM.begin(9600, SERIAL_8N1, GSM_RX, GSM_TX);
+
+  delay(3000);
+
+  GSM.println("AT");
+  delay(1000);
+
+  GSM.println("AT+CSQ");
+  delay(1000);
+
+  Serial.println("TEMPERATURE GSM SYSTEM STARTED");
+}
+
+void loop() {
+
+  float temperature = dht.readTemperature();
+
+  if (isnan(temperature)) {
+    Serial.println("DHT11 SENSOR ERROR!");
+    delay(2000);
+    return;
+  }
+
+  Serial.print("Temperature: ");
+  Serial.print(temperature);
+  Serial.println(" C");
+
+  if (temperature >= TEMP_LIMIT && callMade == false) {
+
+    makeCall();
+
+    callMade = true;
+  }
+
+  if (temperature < 31.0) {
+
+    callMade = false;
+
+    Serial.println("Temperature is normal.");
+  }
+
+  while (GSM.available()) {
+    Serial.write(GSM.read());
+  }
+
+  delay(2000);
+}
